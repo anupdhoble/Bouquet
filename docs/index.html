@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>For Shephali</title>
+<meta name="description" content="A bouquet, grown from points of light.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="For Shephali">
+<meta property="og:description" content="A bouquet, grown from points of light.">
+<meta property="og:url" content="https://anupdhoble.github.io/Bouquet/">
+<meta property="og:image" content="https://anupdhoble.github.io/Bouquet/cover.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="extras.bin" as="fetch" crossorigin>
+<style>
+@font-face{font-family:"Lora";font-style:italic;font-weight:400;font-display:swap;src:url(lora-italic.woff) format("woff")}
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#000;overflow:hidden}
+body{color:#f0e2dc;font:italic 17px/1.4 Lora,Georgia,serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{box-shadow:inset 0 0 0 2px #ff9f45}
+h1{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+p{position:fixed;left:0;right:0;margin:0;text-align:center;pointer-events:none;transition:opacity 1.2s}
+#wait{top:44%;font-size:22px;opacity:0}
+#line{opacity:0}
+#hint{bottom:max(18px,env(safe-area-inset-bottom));padding:0 20px;font-size:15px;color:#c4b0b2;opacity:0}
+button{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:46px;height:46px;border:0;border-radius:50%;background:#ffffff14;color:#ffc79a;cursor:pointer;display:grid;place-items:center;opacity:0;transition:opacity 1.2s,background .2s}
+button:hover{background:#ffffff26}
+button:focus-visible{outline:2px solid #ff9f45;outline-offset:3px}
+button svg{width:22px;height:22px;fill:currentColor}
+button .off{display:none}
+button[aria-pressed=true] .on{display:none}
+button[aria-pressed=true] .off{display:block}
+.show{opacity:1!important}
+#still{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Shephali</h1>
+<canvas id="view" tabindex="0" role="img" aria-label="A bouquet of pink lilies, blush roses and white shephali flowers with orange hearts, tied with an orange ribbon. Two blue butterflies circle it. Arrow keys turn it, space lets blossoms fall."></canvas>
+<p id="wait" class="show">for Shephali</p>
+<p id="line">the flower that opens at dusk</p>
+<p id="hint">Drag to turn it, tap for falling blossoms</p>
+<button id="music" type="button" aria-pressed="false" aria-label="Play music">
+  <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5a3 3 0 1 1-2-2.83V5.2a1 1 0 0 1 .8-.98l10-2A1 1 0 0 1 19 3.2v12.3a3 3 0 1 1-2-2.83V7.4l-8 1.6z"/></svg>
+  <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z"/></svg>
+</button>
+<img id="still" loading="lazy" src="still.jpg" alt="A bouquet of lilies, roses and shephali flowers above the name Shephali" hidden>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const canvas = $('view');
+const gl = canvas.getContext('webgl', {alpha: false, antialias: true, powerPreference: 'high-performance'});
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const giveUp = () => { $('still').hidden = false; $('wait').hidden = true; canvas.hidden = true; };
+
+// ------------------------------------------------------------- shaders
+const DECODE = `
+vec3 octa(vec2 e){ vec3 v=vec3(e,1.-abs(e.x)-abs(e.y));
+  if(v.z<0.) v.xy=(1.-abs(v.yx))*vec2(v.x<0.?-1.:1.,v.y<0.?-1.:1.); return normalize(v); }`;
+
+// every point of the bouquet: stardust first, then petals
+const BOUQUET = `
+attribute vec3 p; attribute vec2 o; attribute vec3 f; attribute vec3 b; attribute vec2 m;
+uniform mat3 R; uniform vec4 S; uniform float t, k, grow, aim; varying vec3 c;
+const float D=6.4; ${DECODE}
+float h(vec3 q){ return fract(sin(dot(q,vec3(127.1,311.7,74.7)))*43758.5453); }
+void main(){
+  vec3 P=p*2.4, N=octa(o);
+  float e=clamp((t-.9-m.x*2.6)/1.7,0.,1.);
+  float g=e*e*e*(e*(6.*e-15.)+10.), lit=1., size=1.;
+  if(e<1.){
+    float h1=h(p*7.1), h2=h(p*11.3+1.7), h3=h(p*5.7+3.1), arm=fract(2.*h2)*2.-1.;
+    float r=(.06+2.5*pow(h1,1.25))*(1.+.35*(h(p*3.9+5.)-.5));
+    float a=(h2<.5?3.1416:0.)+1.25*arm*abs(arm)+1.9*log(r+.25)+t/(.35+r);
+    vec3 dust=vec3(r*cos(a),-.42+(.6*exp(-1.6*r)+.05)*(2.*h3-1.),r*sin(a));
+    vec3 q=mix(dust,P,g); float w=2.2*(1.-g)*g, C=cos(w), Z=sin(w);
+    P=vec3(C*q.x+Z*q.z,q.y,C*q.z-Z*q.x);
+    float in0=smoothstep(0.,1.2,t-h3*.8);
+    size=mix(.36*in0*(.6+.8*h1)*(1.-.75*pow(h1,5.)),1.,g*g); lit=mix(1.15+1.6*exp(-1.5*r),1.,g);
+    if(size<.02){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; return; }
+  }
+  float lean=.010*(P.y+1.4), ph=1.1*t+2.3*P.x+1.7*P.z;
+  P+=vec3(lean*sin(ph),0.,lean*.7*cos(.8*ph+1.));
+  vec3 q=R*(P-vec3(0.,aim,0.)); float w=D/k-q.z;
+  float n=dot(R*N,normalize(vec3(0.,0.,D/k)-q));
+  c=mix(b,f,clamp(n/.24+.5,0.,1.))*lit;
+  float s=fract(m.y*91.7+p.x*53.);
+  if(s>.985) c+=.5*pow(max(0.,sin(2.1*t+s*900.)),12.);
+  gl_Position=vec4(q.x*S.x,q.y*S.y+S.z*w,(w*14.4-11.2)/13.6,w);
+  gl_PointSize=max(1.1,m.y*.032*size*grow*S.w/w);
+}`;
+
+// butterflies and loose blossoms, placed one at a time
+const SMALL = `
+attribute vec3 p; attribute vec2 o; attribute vec3 f; attribute vec2 m;
+uniform mat3 A; uniform vec3 at; uniform vec4 S; uniform vec4 u; varying vec3 c;
+${DECODE}
+void main(){                      // u: size, wing side, fold, light
+  vec3 P=p*.3, N=octa(o);
+  if(u.y!=0.){ float C=cos(u.z),Z=sin(u.z);
+    P=vec3(u.y*(C*P.x-Z*P.z),P.y,Z*P.x+C*P.z); N=vec3(u.y*(C*N.x-Z*N.z),N.y,Z*N.x+C*N.z); }
+  vec3 q=A*(P*u.x)+at; float w=6.4-q.z;
+  float l=abs(dot(A*N,vec3(-.482,.70,.54)));
+  c=f*(.60+.50*l)*u.w;
+  gl_Position=vec4(q.x*S.x,q.y*S.y+S.z*w,(w*14.4-11.2)/13.6,w);
+  gl_PointSize=max(1.1,.0165*u.x*S.w/w);
+}`;
+
+// her name
+const NAME = `
+attribute vec2 p; attribute vec2 m; uniform vec4 V; uniform vec3 t; varying vec3 c;
+float h(float x){ return fract(sin(x*127.1+m.y*311.7+p.x*74.7+p.y*39.3)*43758.5453); }
+void main(){                      // V: half width, centre y, aspect, pixel   t: time, age, fade
+  float d=.9*h(1.)+.5*(p.x*.5+.5), e=clamp((t.y-d)/1.7,0.,1.);
+  float g=e*e*e*(e*(6.*e-15.)+10.), hump=4.*g*(1.-g), a=6.2832*h(2.);
+  vec2 to=vec2(p.x*V.x,p.y*V.x*V.z+V.y), from=vec2((h(3.)*2.-1.)*1.05,V.y-.1+.5*(h(4.)-.5));
+  vec2 q=mix(from,to,g)+hump*.09*vec2(cos(a+5.*g),V.z*sin(a+5.*g));
+  q+=.0012*g*vec2(sin(2.2*t.x+a),V.z*cos(1.9*t.x+a));
+  float tw=pow(max(0.,sin(2.6*t.x+90.*m.y)),40.)*step(.7,m.y);
+  c=mix(vec3(1.,.97,.92),vec3(1.,.56,.14),m.x)*(.80+.28*h(5.)+.5*tw);
+  float seen=smoothstep(0.,.5,t.y-d)*t.z;
+  gl_Position=vec4(q,-.9,1.); if(seen<.02) gl_Position=vec4(2.,2.,2.,1.);
+  gl_PointSize=max(1.2,V.w*seen*(.75+.6*h(6.)));
+}`;
+const DOT = `precision mediump float; varying vec3 c;
+void main(){ vec2 d=gl_PointCoord-.5; if(dot(d,d)>.25) discard; gl_FragColor=vec4(c,1.); }`;
+
+function program(vs) {
+  const pr = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, DOT]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(pr, s);
+  }
+  gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pr));
+  const u = {}, a = {};
+  for (let i = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(pr, i).name; u[n] = gl.getUniformLocation(pr, n); }
+  for (let i = gl.getProgramParameter(pr, gl.ACTIVE_ATTRIBUTES); i--;) { const n = gl.getActiveAttrib(pr, i).name; a[n] = gl.getAttribLocation(pr, n); }
+  return {pr, u, a};
+}
+
+// 16 bytes a point: place, facing, front colour, back colour, birth and size
+const LAYOUT = {p: [3, 'SHORT', 0], o: [2, 'BYTE', 6], f: [3, 'UNSIGNED_BYTE', 8], b: [3, 'UNSIGNED_BYTE', 11], m: [2, 'UNSIGNED_BYTE', 14]};
+const LETTERS = {p: [2, 'SHORT', 0], m: [2, 'UNSIGNED_BYTE', 4]};
+let bound = [];
+function use(prog, buffer, layout, stride) {
+  gl.useProgram(prog.pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  bound.forEach(i => gl.disableVertexAttribArray(i));
+  bound = [];
+  for (const n in prog.a) {
+    const [size, type, offset] = layout[n], i = prog.a[n];
+    gl.enableVertexAttribArray(i); bound.push(i);
+    gl.vertexAttribPointer(i, size, gl[type], true, stride, offset);
+  }
+}
+
+// --------------------------------------------------------------- state
+let W, H, unit, top, ratio, ready = 0, total = 1, small = null, flowers = null, letters = null;
+let start = 0, born = 0, yaw = 0, pitch = 0, spinX = 0, spinY = 0, zoom = 1, goal = 1, touched = -9, share = 1, slow = 0;
+const pets = [], HOME = -0.12;
+const mix = (a, b, x) => a + (b - a) * x, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const soft = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+
+function layout() {
+  ratio = Math.min(devicePixelRatio || 1, 2.5);
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio);
+  unit = Math.min(W / 2.62, (H - 96) / 4.06);              // screen pixels to one unit of bouquet
+  top = Math.max(26, (H - 48 - 3.98 * unit) / 2);
+  $('line').style.top = top + 3.70 * unit + 'px';
+  $('line').style.fontSize = clamp(unit * .105, 15, 26) + 'px';
+}
+addEventListener('resize', layout);
+layout();
+
+// blossoms let go, spin down, and rest on the ground
+function letGo(count, x0, y0, wide) {
+  for (let i = 0; i < count; i++) {
+    const z = 1.05 + Math.random() * .9;
+    pets.push({x: x0 + (Math.random() - .5) * wide, y: y0 + (Math.random() - .5) * .25, z, v: 0,
+      wait: Math.random() * (y0 > 1.5 ? 2.6 : .35), size: .62 + Math.random() * .22, turn: Math.random() * 6.28,
+      spin: (Math.random() < .5 ? -1 : 1) * (1.5 + Math.random() * 1.6), sway: Math.random() * 6.28,
+      side: (Math.random() - .5) * .5, rest: 0, age: 0, floor: Math.random()});
+  }
+  while (pets.length > 44) { const old = pets.find(p => !p.gone); if (!old) break; old.gone = .001; if (pets.length > 60) pets.shift(); }
+}
+
+const mul = (a, b) => {                                    // column-major 3x3
+  const o = new Float32Array(9);
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 3 + r] = a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2];
+  return o;
+};
+const rotX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, c, s, 0, -s, c]); };
+const rotY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 1, 0, s, 0, c]); };
+const rotZ = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, -s, c, 0, 0, 0, 1]); };
+
+const wander = [
+  t => [.92 + .16 * Math.sin(.61 * t), .90 + .13 * Math.sin(.93 * t + 1), .5 + .35 * Math.sin(.47 * t)],
+  t => [-1.0 * Math.cos(.42 * t), .05 + .75 * Math.sin(.63 * t + .6), .75 + .5 * Math.sin(.42 * t)]];
+
+function butterfly(i, t, perch, sit) {
+  const w = wander[i], a = w(t), b = w(t + .08), enter = 1 - soft(4 + i, 7 + i, t);
+  let at = [mix(a[0], 2.6 - 5.2 * i, enter), mix(a[1], 1.4, enter), a[2]];
+  at = at.map((v, k) => mix(v, perch[k], sit));
+  const beat = .30 + .88 * Math.sin(33 * t + i * 1.7), slow = .80 + .42 * Math.sin(3.4 * t);
+  const fold = mix(beat, slow, soft(.93, 1, sit));
+  const face = mul(rotZ(clamp((a[0] - b[0]) * 9, -.7, .7) * (1 - sit) - .25 * sit), mul(rotY(.5 * Math.sin(.8 * t + i)), rotX(-.45)));
+  const size = mix(.95, .60, sit);
+  gl.uniformMatrix3fv(tiny.u.A, false, face);
+  gl.uniform3f(tiny.u.at, ...at);
+  for (const side of [1, -1]) { gl.uniform4f(tiny.u.u, size, side, fold, 1.25); gl.drawArrays(gl.POINTS, 0, small[0] + small[1]); }
+  gl.uniform4f(tiny.u.u, size, 0, 0, 1.25); gl.drawArrays(gl.POINTS, small[0] + small[1], small[2]);
+}
+
+// ---------------------------------------------------------------- draw
+let bouquet, tiny, name, last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  now /= 1000;
+  const dt = Math.min(.05, now - last || .016), raw = now - last; last = now;
+  if (!flowers || !small) return;
+  if (!start) { if (ready < total * .30) return; start = now; $('wait').classList.remove('show'); }
+  // hold the dust until most of the petals have arrived
+  if (born < .85 || ready > total * .92) born += dt;
+  const t = calm ? 99 : born, done = soft(0, 4.6, t);
+  if (t > 5.2 && share > .4) { slow = raw > .030 ? slow + 1 : Math.max(0, slow - 2); if (slow > 24) { share *= .75; slow = 0; } }
+
+  const idle = soft(2.2, 4, now - touched) * (calm ? 0 : 1);
+  if (!held.size) { yaw += spinX * dt; pitch += spinY * dt; const f = Math.exp(-2.6 * dt); spinX *= f; spinY *= f; yaw += .16 * idle * soft(5.5, 8, t) * dt; }
+  pitch = clamp(pitch, -.42, .95);
+  zoom += (goal - zoom) * (1 - Math.exp(-9 * dt));
+  const turn = HOME + yaw - 1.45 * (1 - done), tilt = .35 + pitch + .26 * (1 - done);
+
+  const px = unit * ratio, lift = 1 - 2 * (top + 1.05 * unit) / H, close = soft(1.15, 1.7, zoom);
+  const S = [2 * unit * 6.4 / W, 2 * unit * 6.4 / H, mix(lift, .02, close), px * 6.4];
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+
+  use(bouquet, flowers, LAYOUT, 16);
+  gl.uniformMatrix3fv(bouquet.u.R, false, mul(rotX(tilt), rotY(-turn)));
+  gl.uniform4f(bouquet.u.S, ...S);
+  gl.uniform1f(bouquet.u.t, t); gl.uniform1f(bouquet.u.k, zoom); gl.uniform1f(bouquet.u.aim, mix(-.32, .30, close)); gl.uniform1f(bouquet.u.grow, 1 / Math.sqrt(share));
+  gl.drawArrays(gl.POINTS, 0, Math.floor(ready * share));
+
+  use(tiny, extras, LAYOUT, 16);
+  const flat = [S[0], S[1], lift, S[3]];
+  gl.uniform4f(tiny.u.S, ...flat);
+  const at = (sx, sy, z) => [(sx - W / 2) / unit * (6.4 - z) / 6.4, (top + 1.05 * unit - sy) / unit * (6.4 - z) / 6.4, z];
+  if (t > 4) {
+    const cyc = (t + 4) % 30, sit = soft(9, 11.5, cyc) * (1 - soft(24, 26, cyc)) * (1 - close);
+    const perch = at(W / 2 + 1.13 * unit * .955, top + (3.23 - .455) * unit, 2.2);
+    butterfly(0, t, perch, 0);
+    butterfly(1, t, perch, sit);
+  }
+  for (const p of pets) {
+    p.wait -= dt; if (p.wait > 0) continue;
+    p.age += dt;
+    const sy = top + mix(3.97, Math.max(4.06, (H - 26 - top) / unit), p.floor) * unit, ground = at(0, sy, p.z)[1];
+    if (p.y > ground) { p.v = Math.min(p.v + 3.2 * dt, 1.05); p.y -= p.v * dt; p.x += p.side * dt * .35; } else p.rest = Math.min(1, p.rest + dt * 2.2);
+    if (p.gone) p.gone += dt;
+    const go = 1 - p.rest, r = soft(0, 1, p.rest);
+    p.turn += p.spin * dt * go;
+    const y = Math.max(p.y, ground), x = p.x + .08 * Math.sin(1.9 * p.age + p.sway) * go;
+    const line = (top + 1.05 * unit - y / (6.4 - p.z) * 6.4 * unit - top) / unit;       // height on screen, in units
+    const dim = 1 - .78 * soft(2.65, 3.0, line) * (1 - soft(3.70, 3.95, line));
+    const tip = mix(-.55 + .35 * Math.sin(1.4 * p.age + p.sway), 1.74, r);
+    gl.uniformMatrix3fv(tiny.u.A, false, mul(rotX(tip), rotZ(p.turn)));
+    gl.uniform3f(tiny.u.at, x, y, p.z);
+    gl.uniform4f(tiny.u.u, p.size * soft(0, .3, p.age) * (p.gone ? 1 - soft(0, .8, p.gone) : 1), 0, 0, dim * 1.02);
+    gl.drawArrays(gl.POINTS, small[0] + small[1] + small[2], small[3]);
+  }
+  for (let i = pets.length; i--;) if (pets[i].gone > .8) pets.splice(i, 1);
+
+  const age = calm ? 9 : t - 4.3;
+  if (age > 0) {
+    use(name, letters, LETTERS, 6);
+    gl.uniform4f(name.u.V, 1.13 * unit * 2 / W, 1 - 2 * (top + 3.23 * unit) / H, W / H, Math.max(1.5, .0135 * px));
+    gl.uniform3f(name.u.t, t, age, 1 - close);
+    gl.drawArrays(gl.POINTS, 0, small[4]);
+    $('line').classList.toggle('show', age > 2.6 && close < .3);
+    if (age > 3.4 && !hinted) { hinted = true; $('hint').classList.add('show'); $('music').classList.add('show'); if (!calm) letGo(9, 0, 1.75, 2.9); }
+  }
+}
+let hinted = false;
+
+// --------------------------------------------------------------- hands
+const held = new Map(); let pinch = 0, moved = 0, downAt = 0;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  held.set(e.pointerId, [e.clientX, e.clientY]);
+  if (held.size === 1) { moved = 0; downAt = e.timeStamp; spinX = spinY = 0; }
+  pinch = 0; touched = last;
+});
+canvas.addEventListener('pointermove', e => {
+  const was = held.get(e.pointerId); if (!was) return;
+  const dx = e.clientX - was[0], dy = e.clientY - was[1];
+  held.set(e.pointerId, [e.clientX, e.clientY]); touched = last;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (held.size === 1) {
+    const g = 3.6 / Math.min(W, 520) / Math.sqrt(zoom);
+    yaw -= dx * g; pitch += dy * g * .7;
+    spinX = mix(spinX, -dx * g * 60, .3); spinY = mix(spinY, dy * g * 40, .3);
+  } else if (held.size === 2) {
+    const [a, b] = [...held.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch) goal = clamp(goal * d / pinch, .8, 3.1);
+    pinch = d; moved += 99;
+  }
+});
+function lift(e) {
+  if (!held.delete(e.pointerId)) return;
+  pinch = 0;
+  if (e.type === 'pointerup' && !held.size && moved < 10 && e.timeStamp - downAt < 450) shake(e.clientX, e.clientY);
+  if (moved > 24) $('hint').classList.remove('show');
+}
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('wheel', e => { e.preventDefault(); goal = clamp(goal * Math.exp(-e.deltaY * .0016), .8, 3.1); touched = last; }, {passive: false});
+canvas.addEventListener('keydown', e => {
+  const k = {ArrowLeft: [-1.3, 0], ArrowRight: [1.3, 0], ArrowUp: [0, -.8], ArrowDown: [0, .8]}[e.key];
+  if (k) { spinX = k[0]; spinY = k[1]; touched = last; e.preventDefault(); }
+  if (e.key === ' ') { shake(W / 2, top + unit); e.preventDefault(); }
+  if (e.key === '+' || e.key === '=') goal = clamp(goal * 1.25, .8, 3.1);
+  if (e.key === '-') goal = clamp(goal / 1.25, .8, 3.1);
+});
+function shake(x, y) {
+  if (born < 4.4 && !calm) return;
+  letGo(6, clamp((x - W / 2) / unit, -1, 1) * .8, clamp((top + 1.05 * unit - y) / unit, -.4, .9) * .8, .9);
+  $('hint').classList.remove('show');
+}
+
+// --------------------------------------------------------------- music
+let audio, source;
+$('music').addEventListener('click', async () => {
+  const button = $('music'), on = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', on); button.setAttribute('aria-label', on ? 'Pause music' : 'Play music');
+  try {
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume();
+      const data = await (await fetch('music.mp3')).arrayBuffer();
+      const sound = await new Promise((ok, no) => audio.decodeAudioData(data, ok, no));
+      source = audio.createBufferSource();
+      source.buffer = sound; source.loop = true; source.loopStart = .5; source.loopEnd = .5 + 25.6;
+      const level = audio.createGain();
+      level.gain.setValueAtTime(0, audio.currentTime); level.gain.linearRampToValueAtTime(.9, audio.currentTime + 1.5);
+      source.connect(level).connect(audio.destination); source.start();
+    }
+    button.getAttribute('aria-pressed') === 'true' ? audio.resume() : audio.suspend();
+  } catch { button.setAttribute('aria-pressed', false); button.setAttribute('aria-label', 'Play music'); }
+});
+addEventListener('visibilitychange', () => { if (audio) document.hidden || $('music').getAttribute('aria-pressed') !== 'true' ? audio.suspend() : audio.resume(); });
+
+// ---------------------------------------------------------------- load
+let extras;
+async function load() {
+  bouquet = program(BOUQUET); tiny = program(SMALL); name = program(NAME);
+  const some = async f => { const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); return r; };
+  const [first, big] = await Promise.all([some('extras.bin').then(r => r.arrayBuffer()), some('bouquet.bin')]);
+  const counts = new Uint32Array(first, 0, 5), points = counts[0] + counts[1] + counts[2] + counts[3];
+  extras = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, extras);
+  gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(first, 32, points * 16), gl.STATIC_DRAW);
+  letters = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, letters);
+  gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(first, 32 + points * 16, counts[4] * 6), gl.STATIC_DRAW);
+  small = counts;
+  // the petals come in shuffled, so the bouquet fills in evenly as it downloads
+  total = TOTAL;
+  flowers = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, flowers);
+  gl.bufferData(gl.ARRAY_BUFFER, total * 16, gl.STATIC_DRAW);
+  const put = (at, bytes) => { gl.bindBuffer(gl.ARRAY_BUFFER, flowers); gl.bufferSubData(gl.ARRAY_BUFFER, at, bytes); };
+  let got = 0;
+  if (big.body && big.body.getReader) {
+    const reader = big.body.getReader();
+    for (;;) {
+      const {done, value} = await reader.read(); if (done) break;
+      put(got, value); got += value.length; ready = Math.floor(got / 16);
+    }
+  } else { const all = new Uint8Array(await big.arrayBuffer()); put(0, all); got = all.length; }
+  if (got !== total * 16) throw Error('short file');
+  ready = total;
+}
+const TOTAL = 339999;
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
+if (gl) { load().catch(e => { console.error(e); if (ready < total * .92) giveUp(); }); requestAnimationFrame(frame); } else giveUp();
+}
+</script>
+</body>
+</html>

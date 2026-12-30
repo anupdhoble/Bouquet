@@ -1,0 +1,5 @@
+source/*.npz
+source/*.mp4
+source/*.wav
+source/*.png
+__pycache__/
